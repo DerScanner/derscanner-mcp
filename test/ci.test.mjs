@@ -16,7 +16,7 @@ import { spawn } from "node:child_process";
 function run(args, env = {}) {
   return new Promise((res) => {
     const p = spawn(process.execPath, [join(root, "dist", "cli.js"), ...args], {
-      cwd: root, env: { PATH: process.env.PATH, DERSCANNER_URL: fake.url, DERSCANNER_API_KEY: TOKEN, DERSCANNER_POLL_SECONDS: "0.05", ...env },
+      cwd: root, env: { PATH: process.env.PATH, DERSCANNER_URL: fake.url, DERSCANNER_API_KEY: TOKEN, DERSCANNER_POLL_SECONDS: "0.05", DERSCANNER_TEST_FAST_POLL: "1", ...env },
     });
     let out = "", err = "";
     p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d));

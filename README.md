@@ -118,8 +118,17 @@ DerScanner are hidden unless you ask for them.
 - In a git repository only files that git tracks or would track are packed, so `.gitignore` is
   respected. Outside git, dependency and build folders (`node_modules`, `.venv`, `target`, `dist`
   and similar) are skipped.
-- `.env` files, private keys (`*.pem`, `*.key`, `id_rsa*`) and `.npmrc`/`.pypirc`/`.netrc` are never
-  uploaded; the tool result lists any file it skipped for this reason.
+- Secret files are never uploaded: `.env` files and their variants, private keys and certificates
+  (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `id_rsa*`...), credential files (`.npmrc`, `.netrc`,
+  `.git-credentials`, cloud service-account files, Terraform state) and any small file that contains a
+  private key or a cloud secret key. The tool result lists every file skipped for this reason.
+- Only folders inside the open workspace can be uploaded: the folders your MCP client reports as
+  workspace roots and the folder the server was started in. The home folder, `/` and credential
+  folders such as `~/.ssh` are always refused. To scan another folder, add it to
+  `DERSCANNER_ALLOWED_PATHS`. A single file is accepted only if it is a real source archive
+  (`.zip`, `.jar`, `.war`, `.apk`, `.tar.gz`...).
+- Symbolic links that point outside the folder are not followed, and git runs with repository hooks
+  switched off and without the API key in its environment.
 - The API key is read from the environment only. It is not written to tool results, logs or error
   messages.
 - Scans and their results are stored in your DerScanner account like any other scan and are visible
@@ -130,10 +139,11 @@ DerScanner are hidden unless you ask for them.
 | Variable | Default | Meaning |
 |---|---|---|
 | `DERSCANNER_API_KEY` | (required) | DerScanner API token. |
-| `DERSCANNER_URL` | `https://cloud.derscanner.com` | DerScanner address. `https://` is required except for `localhost`. |
+| `DERSCANNER_URL` | `https://cloud.derscanner.com` | DerScanner address. `https://` is required except for `localhost`; no user name or password in it. Redirects are not followed. |
 | `DERSCANNER_WAIT_MINUTES` | `20` | How long a tool waits for a scan before returning "still running". |
-| `DERSCANNER_POLL_SECONDS` | `10` | How often the scan status is checked while waiting. |
+| `DERSCANNER_POLL_SECONDS` | `10` | How often the scan status is checked while waiting (at least 2). |
 | `DERSCANNER_MAX_UPLOAD_MB` | `200` | Largest folder size the server will pack and upload. |
+| `DERSCANNER_ALLOWED_PATHS` | (empty) | Extra folders that may be uploaded, separated by `:` (`;` on Windows). |
 
 DerScanner needs the scan languages with every scan. The server picks them from file extensions and
 keeps those your DerScanner server offers and your account is licensed for; TypeScript files are

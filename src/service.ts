@@ -1,10 +1,11 @@
 // Scan workflow on top of the API client: pack -> start -> wait -> read results -> compare.
 import { basename, resolve } from "node:path";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { DerScannerClient, FINAL_STATUSES, ScanCompact, SEVERITY_NAMES, SeverityName, Vulnerability } from "./client.js";
 import { Config } from "./config.js";
 import { detectLanguages, filterAllowed } from "./languages.js";
-import { listSourceFiles, packFolder } from "./pack.js";
+import { isSecretName, listSourceFiles, packFolder, readRegularFile } from "./pack.js";
+import { ARCHIVE_EXTENSIONS, checkScanPath, defaultRoots, looksLikeArchive } from "./paths.js";
 
 export interface Finding {
   issue_id: string;
@@ -136,20 +137,27 @@ export class ScanService {
     return { languages: allowed, note: refused.length ? `Skipped languages not available to this account: ${refused.join(", ")}.` : undefined };
   }
 
-  private prepareSource(path: string): { zip: Buffer; fileName: string; root?: string; fileCount?: number; skipped: string[] } {
-    const abs = resolve(path);
+  private prepareSource(path: string, roots: string[]): { zip: Buffer; fileName: string; root?: string; fileCount?: number; skipped: string[] } {
+    const abs = checkScanPath(path, roots);
     if (!existsSync(abs)) throw new Error(`Path not found: ${abs}`);
-    if (statSync(abs).isDirectory()) {
+    const st = statSync(abs);
+    if (st.isDirectory()) {
       const p = packFolder(abs, { maxBytes: this.cfg.maxUploadBytes });
       return { zip: p.zip, fileName: `${basename(abs) || "source"}.zip`, root: abs, fileCount: p.fileCount, skipped: p.skippedSecretFiles };
     }
-    const data = readFileSync(abs);
-    if (data.length > this.cfg.maxUploadBytes) throw new Error(`The archive is larger than ${this.cfg.maxUploadBytes / 1048576} MB.`);
-    return { zip: data, fileName: basename(abs), skipped: [] };
+    const name = basename(abs);
+    if (!st.isFile()) throw new Error(`Not a folder or a regular file: ${abs}`);
+    if (!ARCHIVE_EXTENSIONS.test(name) || isSecretName(name)) {
+      throw new Error(`Only a folder or a source archive (.zip, .jar, .war, .ear, .aar, .apk, .ipa, .tar, .tar.gz, .7z) can be scanned: ${name}`);
+    }
+    if (st.size > this.cfg.maxUploadBytes) throw new Error(`The archive is larger than ${Math.round(this.cfg.maxUploadBytes / 1048576)} MB.`);
+    const data = readRegularFile(abs, this.cfg.maxUploadBytes);
+    if (!looksLikeArchive(data.subarray(0, 512), name)) throw new Error(`${name} is not a valid archive of its type.`);
+    return { zip: data, fileName: name, skipped: [] };
   }
 
-  async start(args: { path: string; projectId?: string; projectName?: string; languages?: string[] }) {
-    const src = this.prepareSource(args.path);
+  async start(args: { path: string; projectId?: string; projectName?: string; languages?: string[]; roots?: string[] }) {
+    const src = this.prepareSource(args.path, args.roots ?? defaultRoots(process.cwd(), this.cfg.allowedPaths));
     if (!src.root && !(args.languages && args.languages.length)) {
       throw new Error("For an archive, pass `languages` (for example [\"JAVA\"]); they are detected automatically only for folders.");
     }
@@ -158,7 +166,7 @@ export class ScanService {
       : { languages: args.languages!.map((l) => l.toUpperCase()), note: undefined };
 
     let projectUuid = args.projectId;
-    let projectName = args.projectName ?? basename(resolve(args.path)).replace(/\.(zip|tar|tgz|tar\.gz|7z|rar|jar|war|ear|apk|ipa|aar)$/i, "");
+    let projectName = args.projectName ?? basename(src.root ?? resolve(args.path)).replace(/\.(zip|tar|tgz|tar\.gz|7z|rar|jar|war|ear|apk|ipa|aar)$/i, "");
     if (!projectUuid) {
       const found = await this.client.findProjectsByName(projectName);
       const exact = found.find((p) => p.name === projectName);
@@ -204,7 +212,7 @@ export class ScanService {
       return { scan_id: scanId, status: s.status, total: 0, findings: [] as Finding[], note: "The scan has not finished yet. Call derscanner_scan_status later." };
     }
     const min = SEVERITY_NAMES.indexOf(opts.minSeverity);
-    let all = flattenFindings(await this.client.vulnerabilities(scanId), true)
+    let all = flattenFindings(await this.client.vulnerabilities(scanId, FINAL_STATUSES.has(s.status)), true)
       .filter((f) => SEVERITY_NAMES.indexOf(f.severity) >= min)
       .filter((f) => opts.includeRejected || f.status !== "rejected");
     if (opts.file) {
@@ -227,7 +235,7 @@ export class ScanService {
     const s = await this.client.scan(scanId);
     const sum = toSummary(s);
     if (!sum.finished) return { ...sum, top_rules: [] };
-    const flat = flattenFindings(await this.client.vulnerabilities(scanId), false).filter((f) => f.status !== "rejected");
+    const flat = flattenFindings(await this.client.vulnerabilities(scanId, true), false).filter((f) => f.status !== "rejected");
     const byRule = new Map<string, { rule: string; severity: SeverityName; count: number }>();
     for (const f of flat) {
       const k = `${f.rule_id}`;
@@ -244,8 +252,8 @@ export class ScanService {
     const [counts, detail, prevVulns, newVulns] = await Promise.all([
       this.client.comparison(scanId, previousScanId),
       this.client.comparisonDetailed(scanId, previousScanId),
-      this.client.vulnerabilities(previousScanId),
-      this.client.vulnerabilities(scanId),
+      this.client.vulnerabilities(previousScanId, true),
+      this.client.vulnerabilities(scanId, true),
     ]);
     const known = new Map<string, Finding>();
     for (const f of [...flattenFindings(prevVulns, false), ...flattenFindings(newVulns, false)]) known.set(f.issue_id, f);

@@ -34,7 +34,7 @@ cpSync(join(here, "..", "..", "examples", "vulnerable-app"), app, { recursive: t
 
 const transport = new StdioClientTransport({
   command, args,
-  env: { PATH: process.env.PATH, HOME: process.env.HOME, DERSCANNER_API_KEY: token, DERSCANNER_URL: process.env.DERSCANNER_URL ?? "", DERSCANNER_POLL_SECONDS: "10" },
+  env: { PATH: process.env.PATH, HOME: process.env.HOME, DERSCANNER_API_KEY: token, DERSCANNER_URL: process.env.DERSCANNER_URL ?? "", DERSCANNER_POLL_SECONDS: "10", DERSCANNER_ALLOWED_PATHS: work },
   stderr: "pipe",
 });
 const origSend = transport.send.bind(transport);

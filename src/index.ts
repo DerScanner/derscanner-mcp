@@ -4,6 +4,8 @@ import { z } from "zod";
 import { SEVERITY_NAMES } from "./client.js";
 import { Config, redact } from "./config.js";
 import { ProgressFn, ScanService } from "./service.js";
+import { defaultRoots } from "./paths.js";
+import { fileURLToPath } from "node:url";
 
 export const VERSION = "0.1.0";
 
@@ -34,6 +36,19 @@ export function buildServer(cfg: Config, service: ScanService): McpServer {
     try { return ok(await fn(a, x)); } catch (e) { return fail(e); }
   };
 
+  // Allowed upload folders: the client's MCP roots (the open workspace), DERSCANNER_ALLOWED_PATHS
+  // and the server's working folder unless that is the home folder.
+  const workspaceRoots = async (): Promise<string[]> => {
+    const roots = defaultRoots(process.cwd(), cfg.allowedPaths);
+    if (server.server.getClientCapabilities()?.roots) {
+      try {
+        const { roots: r } = await server.server.listRoots(undefined, { timeout: 5000 });
+        for (const x of r) if (x.uri.startsWith("file://")) roots.push(fileURLToPath(x.uri));
+      } catch { /* client did not answer: keep the other roots */ }
+    }
+    return roots;
+  };
+
   const severity = z.enum(SEVERITY_NAMES);
   const languages = z.array(z.string()).optional()
     .describe("DerScanner language ids, e.g. [\"PYTHON\",\"JAVASCRIPT\"]. Detected from file extensions when omitted.");
@@ -45,14 +60,14 @@ export function buildServer(cfg: Config, service: ScanService): McpServer {
       "Respects .gitignore and never uploads .env or key files. By default waits until the scan finishes and returns " +
       "the summary; then call derscanner_findings for details. Keep scan_id and project_id for derscanner_rescan.",
     inputSchema: {
-      path: z.string().describe("Absolute path to the project folder or archive to scan."),
+      path: z.string().describe("Absolute path to the project folder (inside the open workspace) or a source archive to scan."),
       project_name: z.string().optional().describe("DerScanner project name. Defaults to the folder name; an existing project with this exact name is reused."),
       project_id: z.string().optional().describe("Existing DerScanner project id to scan into."),
       languages,
       wait: z.boolean().default(true).describe("Wait for the scan to finish (up to DERSCANNER_WAIT_MINUTES)."),
     },
   }, guard(async (a: { path: string; project_name?: string; project_id?: string; languages?: string[]; wait: boolean }, x: Extra) => {
-    const started = await service.start({ path: a.path, projectId: a.project_id, projectName: a.project_name, languages: a.languages });
+    const started = await service.start({ path: a.path, projectId: a.project_id, projectName: a.project_name, languages: a.languages, roots: await workspaceRoots() });
     if (!a.wait) return { ...started, status: "started", next: "Call derscanner_scan_status with scan_id." };
     const summary = await service.wait(started.scan_id, progressFor(x));
     return {
@@ -110,7 +125,7 @@ export function buildServer(cfg: Config, service: ScanService): McpServer {
       languages,
     },
   }, guard(async (a: { path: string; project_id: string; previous_scan_id: string; languages?: string[] }, x: Extra) => {
-    const started = await service.start({ path: a.path, projectId: a.project_id, languages: a.languages });
+    const started = await service.start({ path: a.path, projectId: a.project_id, languages: a.languages, roots: await workspaceRoots() });
     const summary = await service.wait(started.scan_id, progressFor(x));
     if (summary.status !== "COMPLETE") {
       return { ...started, ...summary, next: summary.finished ? "The scan did not complete; see error." : "Still running. Call derscanner_scan_status with wait=true, then derscanner_findings." };

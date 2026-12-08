@@ -108,14 +108,24 @@ export class DerScannerClient {
       "User-Agent": "derscanner-mcp",
     };
     if (contentType) headers["Content-Type"] = contentType;
+    const timeout = body instanceof FormData ? this.cfg.uploadTimeoutMs : this.cfg.requestTimeoutMs;
     let res: Response;
     try {
-      res = await this.fetchImpl(this.api + path, { method, headers, body });
+      res = await this.fetchImpl(this.api + path, {
+        method, headers, body,
+        // Never follow redirects: the upload or the token must not go to another address.
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeout),
+      });
     } catch (e) {
-      const msg = e instanceof Error ? `${e.message}${(e as { cause?: Error }).cause ? `: ${(e as { cause?: Error }).cause?.message}` : ""}` : String(e);
-      throw new ApiError(0, "NETWORK", redact(`Cannot reach DerScanner at ${this.cfg.baseUrl}: ${msg}`, this.cfg.token));
+      const err = e as Error & { cause?: Error };
+      const why = err.name === "TimeoutError" ? `no answer in ${Math.round(timeout / 1000)} s` : `${err.message}${err.cause ? `: ${err.cause.message}` : ""}`;
+      throw new ApiError(0, "NETWORK", redact(`Cannot reach DerScanner at ${this.cfg.baseUrl}: ${why}`, this.cfg.token));
     }
-    const text = await res.text();
+    if (res.status >= 300 && res.status < 400) {
+      throw new ApiError(res.status, "REDIRECT", `DerScanner at ${this.cfg.baseUrl} answered with a redirect (${res.status}). Set DERSCANNER_URL to the final https address.`);
+    }
+    const text = await this.readCapped(res);
     if (!res.ok) throw this.toError(res.status, text);
     if (!text) return undefined as T;
     try {
@@ -123,6 +133,30 @@ export class DerScannerClient {
     } catch {
       return text as unknown as T;
     }
+  }
+
+  private async readCapped(res: Response): Promise<string> {
+    const max = this.cfg.maxResponseBytes;
+    const len = Number(res.headers.get("content-length") ?? "0");
+    if (len > max) {
+      await res.body?.cancel();
+      throw new ApiError(res.status, "TOO_LARGE", `DerScanner answer is larger than ${Math.round(max / 1048576)} MB.`);
+    }
+    if (!res.body) return "";
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > max) {
+        await reader.cancel();
+        throw new ApiError(res.status, "TOO_LARGE", `DerScanner answer is larger than ${Math.round(max / 1048576)} MB.`);
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString("utf8");
   }
 
   private toError(status: number, text: string): ApiError {
@@ -172,8 +206,18 @@ export class DerScannerClient {
     return this.request("GET", `/scans/${encodeURIComponent(scanUuid)}/compact`);
   }
 
-  vulnerabilities(scanUuid: string): Promise<Vulnerability[]> {
-    return this.request("GET", `/scans/${encodeURIComponent(scanUuid)}/vulnerabilities?lang=en&cq=false`);
+  private vulnCache = new Map<string, Vulnerability[]>();
+
+  /** Findings of a scan. Finished scans do not change, so their findings are cached (last 5). */
+  async vulnerabilities(scanUuid: string, final = false): Promise<Vulnerability[]> {
+    const hit = this.vulnCache.get(scanUuid);
+    if (hit) return hit;
+    const v = await this.request<Vulnerability[]>("GET", `/scans/${encodeURIComponent(scanUuid)}/vulnerabilities?lang=en&cq=false`);
+    if (final) {
+      this.vulnCache.set(scanUuid, v);
+      if (this.vulnCache.size > 5) this.vulnCache.delete(this.vulnCache.keys().next().value as string);
+    }
+    return v;
   }
 
   comparison(scanUuid: string, prevUuid: string): Promise<SeveritiesComparison[]> {

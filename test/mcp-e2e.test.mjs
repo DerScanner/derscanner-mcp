@@ -31,7 +31,7 @@ const call = async (name, args) => {
 
 before(async () => {
   fake = await startFake();
-  client = await connect({ DERSCANNER_URL: fake.url, DERSCANNER_API_KEY: TOKEN, DERSCANNER_POLL_SECONDS: "0.05" });
+  client = await connect({ DERSCANNER_URL: fake.url, DERSCANNER_API_KEY: TOKEN, DERSCANNER_POLL_SECONDS: "0.05", DERSCANNER_TEST_FAST_POLL: "1" });
 });
 after(async () => { await client?.close(); fake?.server.close(); });
 

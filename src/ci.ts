@@ -95,7 +95,7 @@ export function toSarif(findings: Finding[], pathPrefix: string, scanUrl?: strin
 
 export async function runCi(service: ScanService, args: CiArgs, log: (s: string) => void): Promise<number> {
   log(`DerScanner: scanning ${args.path}`);
-  const started = await service.start({ path: args.path, projectName: args.projectName, languages: args.languages });
+  const started = await service.start({ path: args.path, projectName: args.projectName, languages: args.languages, roots: [args.repoRoot] });
   log(`DerScanner: project ${started.project_name}, scan ${started.scan_id}, languages ${started.languages.join(",")}`);
   if (started.note) log(`DerScanner: ${started.note}`);
   const summary = await service.wait(started.scan_id, (m) => log(`DerScanner: ${m}`));
