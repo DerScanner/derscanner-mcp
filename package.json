@@ -1,0 +1,43 @@
+{
+  "name": "derscanner-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for DerScanner: let your AI coding agent run security scans (SAST, SCA) and fix what it finds.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "derscanner-mcp": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "security",
+    "sast",
+    "sca",
+    "appsec",
+    "derscanner",
+    "claude",
+    "cursor"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2"
+  },
+  "main": "dist/index.js"
+}
