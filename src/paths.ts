@@ -1,30 +1,55 @@
 // Guards on what an agent may ask the server to upload. An agent can be steered by text it reads
-// (prompt injection), so the `path` argument is checked here and not trusted.
+// (prompt injection), so the `path` argument is checked here and not trusted. The guard fails
+// closed: when no workspace folder is known, nothing is uploaded.
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
-const CREDENTIAL_DIRS = new Set([".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", ".config", "Library", "Keychains"]);
+/** Folders that hold credentials or personal settings (compared in lower case). */
+export const CREDENTIAL_DIRS = new Set([
+  ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", ".config", ".gcloud",
+  "library", "keychains", ".vault", ".terraform.d", ".cargo", ".m2", ".gradle", ".npm", ".claude", ".codex",
+  "appdata",
+]);
 
-export const ARCHIVE_EXTENSIONS = /\.(zip|jar|war|ear|aar|apk|ipa|tar|tgz|tar\.gz|7z)$/i;
+// 7z and rar cannot be inspected without third-party code, so they are not accepted.
+export const ARCHIVE_EXTENSIONS = /\.(zip|jar|war|ear|aar|apk|ipa|tar|tgz|tar\.gz)$/i;
+
+// macOS and Windows file systems ignore case by default.
+const CASE_INSENSITIVE = process.platform === "darwin" || process.platform === "win32";
+const norm = (p: string) => (CASE_INSENSITIVE ? p.toLowerCase() : p);
 
 function within(root: string, p: string): boolean {
-  const r = relative(root, p);
-  return r === "" || (!r.startsWith("..") && !isAbsolute(r));
+  const r = relative(norm(root), norm(p));
+  return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r));
 }
 
-function real(p: string): string {
-  try { return realpathSync(p); } catch { return resolve(p); }
+/** Real path with the on-disk spelling (realpathSync.native resolves case on macOS). */
+export function real(p: string): string {
+  try { return realpathSync.native(p); } catch { return resolve(p); }
 }
 
-/** Folders the user's tools have declared as the workspace. Empty means "no restriction known". */
+const home = () => real(homedir());
+
+/** "/" , the home folder, or a folder that contains it. */
+function tooBroad(p: string): boolean {
+  return p === sep || p === "/" || within(p, home());
+}
+
+/** Turns MCP root URIs into folders; a bad URI is skipped, not fatal for the others. */
+export function rootsFromUris(uris: string[]): string[] {
+  const out: string[] = [];
+  for (const u of uris) {
+    if (!u.startsWith("file://")) continue;
+    try { out.push(fileURLToPath(u)); } catch { /* skip malformed root */ }
+  }
+  return out;
+}
+
+/** Workspace folders; roots that are "/" or the home folder (or contain it) are dropped. */
 export function defaultRoots(cwd: string, extra: string[]): string[] {
-  const home = real(homedir());
-  const roots = extra.filter(Boolean).map(real);
-  const c = real(cwd);
-  // A server started from the home folder or "/" has no meaningful workspace.
-  if (c !== "/" && !within(c, home)) roots.push(c);
-  return roots;
+  return [...extra, cwd].filter(Boolean).map(real).filter((r) => !tooBroad(r));
 }
 
 /**
@@ -34,33 +59,26 @@ export function defaultRoots(cwd: string, extra: string[]): string[] {
 export function checkScanPath(path: string, roots: string[]): string {
   if (!isAbsolute(path)) throw new Error(`Give an absolute path (got "${path}").`);
   const p = real(path);
-  const home = real(homedir());
-  // p is "/", the home folder, or a folder that contains the home folder.
-  if (p === "/" || within(p, home)) {
+  if (tooBroad(p)) {
     throw new Error(`Refusing to upload ${p}: that is the root or home folder (or contains it), not a project. Pass the project folder.`);
   }
-  const parts = p.split(sep);
-  const bad = parts.find((x) => CREDENTIAL_DIRS.has(x));
-  if (bad && within(home, p)) {
-    throw new Error(`Refusing to upload ${p}: it is inside ${bad}, which holds credentials or settings.`);
+  if (within(home(), p)) {
+    const bad = relative(home(), p).split(sep).find((x) => CREDENTIAL_DIRS.has(x.toLowerCase()));
+    if (bad) throw new Error(`Refusing to upload ${p}: it is inside ${bad}, which holds credentials or settings.`);
   }
-  const realRoots = roots.map(real);
-  if (realRoots.length > 0 && !realRoots.some((r) => within(r, p))) {
+  const allowed = roots.map(real).filter((r) => !tooBroad(r));
+  if (allowed.length === 0) {
     throw new Error(
-      `Refusing to upload ${p}: it is outside the workspace (${realRoots.join(", ")}). ` +
+      `Refusing to upload ${p}: no workspace folder is known, so DerScanner cannot tell which folders are yours to upload. ` +
+      `Start the MCP server from the project folder, use a client that shares its workspace (MCP roots), ` +
+      `or set DERSCANNER_ALLOWED_PATHS to the project folder.`,
+    );
+  }
+  if (!allowed.some((r) => within(r, p))) {
+    throw new Error(
+      `Refusing to upload ${p}: it is outside the workspace (${allowed.join(", ")}). ` +
       `Open that project in your editor, or add it to DERSCANNER_ALLOWED_PATHS.`,
     );
   }
   return p;
-}
-
-/** Checks the first bytes of an archive so only real archives are uploaded as-is. */
-export function looksLikeArchive(head: Buffer, name: string): boolean {
-  const n = name.toLowerCase();
-  const zip = head.length >= 4 && head.readUInt32LE(0) === 0x04034b50;
-  if (/\.(zip|jar|war|ear|aar|apk|ipa)$/.test(n)) return zip;
-  if (/\.(tgz|tar\.gz)$/.test(n)) return head.length >= 2 && head[0] === 0x1f && head[1] === 0x8b;
-  if (n.endsWith(".7z")) return head.length >= 6 && head.subarray(0, 6).equals(Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]));
-  if (n.endsWith(".tar")) return head.length >= 262 && head.subarray(257, 262).toString("latin1") === "ustar";
-  return false;
 }

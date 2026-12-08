@@ -1,11 +1,12 @@
 // Scan workflow on top of the API client: pack -> start -> wait -> read results -> compare.
 import { basename, resolve } from "node:path";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { DerScannerClient, FINAL_STATUSES, ScanCompact, SEVERITY_NAMES, SeverityName, Vulnerability } from "./client.js";
 import { Config } from "./config.js";
 import { detectLanguages, filterAllowed } from "./languages.js";
 import { isSecretName, listSourceFiles, packFolder, readRegularFile } from "./pack.js";
-import { ARCHIVE_EXTENSIONS, checkScanPath, defaultRoots, looksLikeArchive } from "./paths.js";
+import { ARCHIVE_EXTENSIONS, checkScanPath, defaultRoots } from "./paths.js";
+import { inspectArchive } from "./archive.js";
 
 export interface Finding {
   issue_id: string;
@@ -140,19 +141,19 @@ export class ScanService {
   private prepareSource(path: string, roots: string[]): { zip: Buffer; fileName: string; root?: string; fileCount?: number; skipped: string[] } {
     const abs = checkScanPath(path, roots);
     if (!existsSync(abs)) throw new Error(`Path not found: ${abs}`);
-    const st = statSync(abs);
+    const st = lstatSync(abs);
     if (st.isDirectory()) {
       const p = packFolder(abs, { maxBytes: this.cfg.maxUploadBytes });
       return { zip: p.zip, fileName: `${basename(abs) || "source"}.zip`, root: abs, fileCount: p.fileCount, skipped: p.skippedSecretFiles };
     }
     const name = basename(abs);
     if (!st.isFile()) throw new Error(`Not a folder or a regular file: ${abs}`);
-    if (!ARCHIVE_EXTENSIONS.test(name) || isSecretName(name)) {
-      throw new Error(`Only a folder or a source archive (.zip, .jar, .war, .ear, .aar, .apk, .ipa, .tar, .tar.gz, .7z) can be scanned: ${name}`);
+    if (!ARCHIVE_EXTENSIONS.test(name) || isSecretName(name) || isSecretName(name.replace(ARCHIVE_EXTENSIONS, ""))) {
+      throw new Error(`Only a folder or a source archive (.zip, .jar, .war, .ear, .aar, .apk, .ipa, .tar, .tar.gz) can be scanned: ${name}`);
     }
     if (st.size > this.cfg.maxUploadBytes) throw new Error(`The archive is larger than ${Math.round(this.cfg.maxUploadBytes / 1048576)} MB.`);
-    const data = readRegularFile(abs, this.cfg.maxUploadBytes);
-    if (!looksLikeArchive(data.subarray(0, 512), name)) throw new Error(`${name} is not a valid archive of its type.`);
+    const data = readRegularFile(abs, this.cfg.maxUploadBytes, { dev: st.dev, ino: st.ino });
+    inspectArchive(data, name, this.cfg.maxUploadBytes);
     return { zip: data, fileName: name, skipped: [] };
   }
 

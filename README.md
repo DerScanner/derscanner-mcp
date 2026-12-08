@@ -123,10 +123,13 @@ DerScanner are hidden unless you ask for them.
   `.git-credentials`, cloud service-account files, Terraform state) and any small file that contains a
   private key or a cloud secret key. The tool result lists every file skipped for this reason.
 - Only folders inside the open workspace can be uploaded: the folders your MCP client reports as
-  workspace roots and the folder the server was started in. The home folder, `/` and credential
-  folders such as `~/.ssh` are always refused. To scan another folder, add it to
-  `DERSCANNER_ALLOWED_PATHS`. A single file is accepted only if it is a real source archive
-  (`.zip`, `.jar`, `.war`, `.apk`, `.tar.gz`...).
+  workspace roots and the folder the server was started in. If neither is known (for example the
+  client starts the server from your home folder and does not share its workspace), nothing is
+  uploaded until you set `DERSCANNER_ALLOWED_PATHS` to your project folder. The home folder, `/` and
+  credential folders such as `~/.ssh` are always refused.
+- A single file is accepted only if it is a real source archive (`.zip`, `.jar`, `.war`, `.apk`,
+  `.tar`, `.tar.gz`...). Each entry is checked the same way as a folder, and an archive that holds a
+  secret file or cannot be checked (encrypted, zip64, 7z, rar) is refused.
 - Symbolic links that point outside the folder are not followed, and git runs with repository hooks
   switched off and without the API key in its environment.
 - The API key is read from the environment only. It is not written to tool results, logs or error

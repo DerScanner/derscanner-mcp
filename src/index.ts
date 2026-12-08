@@ -4,8 +4,7 @@ import { z } from "zod";
 import { SEVERITY_NAMES } from "./client.js";
 import { Config, redact } from "./config.js";
 import { ProgressFn, ScanService } from "./service.js";
-import { defaultRoots } from "./paths.js";
-import { fileURLToPath } from "node:url";
+import { defaultRoots, rootsFromUris } from "./paths.js";
 
 export const VERSION = "0.1.0";
 
@@ -43,7 +42,7 @@ export function buildServer(cfg: Config, service: ScanService): McpServer {
     if (server.server.getClientCapabilities()?.roots) {
       try {
         const { roots: r } = await server.server.listRoots(undefined, { timeout: 5000 });
-        for (const x of r) if (x.uri.startsWith("file://")) roots.push(fileURLToPath(x.uri));
+        roots.push(...defaultRoots("/", rootsFromUris(r.map((x) => x.uri))));
       } catch { /* client did not answer: keep the other roots */ }
     }
     return roots;

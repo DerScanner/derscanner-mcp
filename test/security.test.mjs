@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { packFolder, isSecretName, hasSecretContent, buildZip } from "../dist/pack.js";
-import { checkScanPath, looksLikeArchive } from "../dist/paths.js";
+import { checkScanPath } from "../dist/paths.js";
+import { inspectArchive } from "../dist/archive.js";
 import { loadConfig, redact } from "../dist/config.js";
 import { DerScannerClient } from "../dist/client.js";
 import { ScanService } from "../dist/service.js";
@@ -57,8 +58,9 @@ test("H2: root, home, ancestors of home and credential folders are refused", () 
   assert.throws(() => checkScanPath("/", []), /root or home/);
   assert.throws(() => checkScanPath(home, []), /root or home/);
   assert.throws(() => checkScanPath(join(home, ".."), []), /root or home/);
-  assert.throws(() => checkScanPath(join(home, ".ssh"), []), /credentials/);
-  assert.throws(() => checkScanPath(join(home, ".aws", "x"), []), /credentials/);
+  mkdirSync(join(home, ".ssh"), { recursive: true });
+  assert.throws(() => checkScanPath(join(home, ".ssh"), [home]), /credentials|root or home/);
+  assert.throws(() => checkScanPath(join(home, ".aws", "x"), [join(home, ".aws")]), /credentials/);
   assert.throws(() => checkScanPath("relative/path", []), /absolute/);
 });
 
@@ -81,12 +83,12 @@ test("H1: a non-archive file is refused; a fake archive is refused; a FIFO does 
   for (const f of ["id_rsa", ".env"]) {
     await assert.rejects(svc.start({ path: join(d, f), languages: ["JAVA"], roots: [d] }), /Only a folder or a source archive/);
   }
-  await assert.rejects(svc.start({ path: join(d, "fake.zip"), languages: ["JAVA"], roots: [d] }), /not a valid archive/);
+  await assert.rejects(svc.start({ path: join(d, "fake.zip"), languages: ["JAVA"], roots: [d] }), /Not a valid zip/);
   execFileSync("mkfifo", [join(d, "pipe.zip")]);
   const t0 = Date.now();
   await assert.rejects(svc.start({ path: join(d, "pipe.zip"), languages: ["JAVA"], roots: [d] }), /regular file/);
   assert.ok(Date.now() - t0 < 2000);
-  assert.ok(looksLikeArchive(buildZip([["a.txt", Buffer.from("a")]]), "x.zip"));
+  assert.deepEqual(inspectArchive(buildZip([["a.txt", Buffer.from("a")]]), "x.zip", 1e6), { entries: 1 });
 });
 
 // M1: git hooks cannot run with the token

@@ -4,7 +4,8 @@
 // fixed list of dependency/build folders is skipped. In both modes secret files are never
 // packed: by name, and by content for small text files.
 import { execFileSync } from "node:child_process";
-import { closeSync, fstatSync, lstatSync, openSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { CREDENTIAL_DIRS } from "./paths.js";
 import { join, relative, sep, isAbsolute } from "node:path";
 import { deflateRawSync } from "node:zlib";
 
@@ -20,11 +21,14 @@ export const DEFAULT_EXCLUDED_DIRS = new Set([
 const SECRET_NAME = new RegExp(
   "(^|/)(" + [
     "\\.env", "\\.env\\..*", ".*\\.env", "\\.envrc", ".*\\.env\\.[^/]*",
-    ".*\\.pem", ".*\\.key", ".*\\.p12", ".*\\.pfx", ".*\\.jks", ".*\\.keystore", "keystore", ".*\\.p8", ".*\\.ppk",
+    ".*\\.pem", ".*\\.key", ".*\\.p12", ".*\\.pfx", ".*\\.jks", ".*\\.jceks", ".*\\.keystore", "keystore", ".*\\.p8", ".*\\.ppk",
+    ".*\\.kdbx?", ".*\\.ovpn", "wallet\\.dat", "utc--.*", ".*\\.asc", ".*\\.gpg", "secring\\..*",
     "id_rsa.*", "id_dsa.*", "id_ecdsa.*", "id_ed25519.*",
-    "\\.npmrc", "\\.yarnrc\\.yml", "\\.pypirc", "\\.netrc", "_netrc", "\\.pgpass", "\\.git-credentials",
-    "credentials", "credentials\\.json", "client_secrets?\\.json", ".*service[-_]?account.*\\.json", "gha-creds-.*\\.json",
-    "kubeconfig", ".*\\.kubeconfig", "\\.dockercfg", "\\.docker/config\\.json",
+    "\\.?netrc(\\..*)?", "_netrc", "\\.?pgpass(\\..*)?", "pgpass\\.conf", "\\.git-credentials", "\\.my\\.cnf", "\\.s3cfg", "\\.boto",
+    "\\.npmrc", "\\.yarnrc(\\.yml)?", "\\.pypirc", "\\.vault-token", "\\.terraformrc", "credentials\\.tfrc\\.json",
+    "credentials", "credentials\\.(json|toml|csv|xml|ya?ml)", "accesskeys\\.csv", "client_secrets?\\.json",
+    ".*service[-_]?account.*\\.json", "gha-creds-.*\\.json", "application_default_credentials\\.json",
+    "kubeconfig", ".*\\.kubeconfig", "admin\\.conf", "\\.dockercfg", "\\.docker/config\\.json", "gh/hosts\\.yml",
     ".*\\.tfstate", ".*\\.tfstate\\.backup", ".*\\.tfvars",
     "secrets?\\.ya?ml", "\\.htpasswd",
   ].join("|") + ")$",
@@ -32,20 +36,71 @@ const SECRET_NAME = new RegExp(
 );
 
 const SECRET_CONTENT = [
-  /-----BEGIN (?:RSA |DSA |EC |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY( BLOCK)?-----/,
+  /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/,
+  /---- BEGIN SSH2 (?:ENCRYPTED )?PRIVATE KEY ----/,
+  /PuTTY-User-Key-File-\d/,
+  /AGE-SECRET-KEY-1[0-9A-Za-z]{10,}/,
   /"type"\s*:\s*"service_account"/,
-  /aws_secret_access_key\s*[=:]/i,
+  /"service_account"[\s\S]{0,4000}private_key|private_key[\s\S]{0,4000}"service_account"/,
+  /\\u0074ype|"private_key_id"\s*:/,
 ];
-const CONTENT_CHECK_MAX = 1024 * 1024;
+
+// AWS secret keys are blocked in configuration files. In source code a hard-coded key is a finding
+// the scan must report, so source files are not skipped for it.
+const AWS_SECRET = /aws_?secret_?(?:access_?)?key(?:_?id)?["']?\s*[=:]|"SecretAccessKey"\s*:/i;
+const SOURCE_EXT = /\.(py|js|mjs|cjs|ts|tsx|jsx|java|kt|kts|scala|groovy|go|rb|php|cs|vb|c|cc|cpp|h|hpp|m|mm|swift|rs|dart|pl|pm|lua|ex|exs|clj|r|jl|sql|pas|cbl|cob|abap|cls|sol|vy|bsl)$/i;
+
+// Files whose secrets are recognised by content only when they have these names.
+const NAMED_CONTENT: Array<[RegExp, RegExp]> = [
+  [/(^|\/)settings(-security)?\.xml$/i, /<password>(?!\s*\$\{)[^<\s][^<]*<\/password>/i],
+  [/(^|\/)gradle\.properties$/i, /^\s*[\w.]*(password|secret|token|apikey|api_key)[\w.]*\s*[=:]\s*\S/im],
+];
+
+const JKS_MAGIC = [0xfe, 0xed, 0xfe, 0xed];
+const JCEKS_MAGIC = [0xce, 0xce, 0xce, 0xce];
+
+function startsWith(b: Buffer, sig: number[]): boolean {
+  return b.length >= sig.length && sig.every((x, i) => b[i] === x);
+}
+
+/** PKCS#12: DER SEQUENCE then INTEGER version 3. */
+function looksLikePkcs12(b: Buffer): boolean {
+  if (b.length < 8 || b[0] !== 0x30) return false;
+  const lenBytes = b[1] & 0x80 ? b[1] & 0x7f : 0;
+  const i = 2 + lenBytes;
+  return lenBytes >= 1 && lenBytes <= 4 && b[i] === 0x02 && b[i + 1] === 0x01 && b[i + 2] === 0x03;
+}
+
+function asText(data: Buffer): string {
+  if (data.length >= 2 && ((data[0] === 0xff && data[1] === 0xfe) || (data[0] === 0xfe && data[1] === 0xff))) {
+    const le = data[0] === 0xff;
+    const body = data.subarray(2);
+    const b = le ? body : Buffer.from(body).swap16();
+    return b.toString("utf16le");
+  }
+  // UTF-16 without a BOM: many zero bytes at odd or even positions.
+  const sample = data.subarray(0, 4096);
+  let zeros = 0;
+  for (let i = 1; i < sample.length; i += 2) if (sample[i] === 0) zeros++;
+  if (sample.length > 64 && zeros > sample.length / 4) return data.subarray(0, data.length - (data.length % 2)).toString("utf16le");
+  return data.toString("latin1");
+}
 
 export function isSecretName(rel: string): boolean {
   return SECRET_NAME.test(rel);
 }
 
-export function hasSecretContent(data: Buffer): boolean {
-  if (data.length > CONTENT_CHECK_MAX) return false;
-  const text = data.toString("latin1");
-  return SECRET_CONTENT.some((re) => re.test(text));
+/** True when any folder in the relative path is a credentials folder (any case). */
+export function inCredentialDir(rel: string): boolean {
+  return rel.split("/").slice(0, -1).some((s) => CREDENTIAL_DIRS.has(s.toLowerCase()));
+}
+
+export function hasSecretContent(data: Buffer, name = ""): boolean {
+  if (startsWith(data, JKS_MAGIC) || startsWith(data, JCEKS_MAGIC) || looksLikePkcs12(data)) return true;
+  const text = asText(data);
+  if (SECRET_CONTENT.some((re) => re.test(text))) return true;
+  if (!SOURCE_EXT.test(name) && AWS_SECRET.test(text)) return true;
+  return NAMED_CONTENT.some(([n, re]) => n.test(name) && re.test(text));
 }
 
 export interface PackResult {
@@ -94,7 +149,7 @@ function walk(root: string, dir: string, acc: string[]): void {
     const rel = relative(root, abs).split(sep).join("/");
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
-      if (DEFAULT_EXCLUDED_DIRS.has(entry.name) || DEFAULT_EXCLUDED_DIRS.has(rel)) continue;
+      if (DEFAULT_EXCLUDED_DIRS.has(entry.name) || DEFAULT_EXCLUDED_DIRS.has(rel) || CREDENTIAL_DIRS.has(entry.name.toLowerCase())) continue;
       walk(root, abs, acc);
     } else if (entry.isFile()) {
       acc.push(rel);
@@ -195,12 +250,17 @@ export function buildZip(entries: Array<[string, Buffer]>): Buffer {
   return Buffer.concat([...parts, cenBuf, end]);
 }
 
-/** Reads a regular file without following a swapped-in FIFO or device; checks size first. */
-export function readRegularFile(abs: string, maxBytes: number): Buffer {
-  const fd = openSync(abs, "r");
+/**
+ * Reads a regular file. The last path element is opened without following symlinks, and when
+ * `expect` (an earlier lstat) is given the opened file must be that same file, so a file swapped
+ * between the check and the read is refused.
+ */
+export function readRegularFile(abs: string, maxBytes: number, expect?: { dev: number; ino: number }): Buffer {
+  const fd = openSync(abs, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const st = fstatSync(fd);
     if (!st.isFile()) throw new Error(`Not a regular file: ${abs}`);
+    if (expect && (st.dev !== expect.dev || st.ino !== expect.ino)) throw new Error(`File changed while reading: ${abs}`);
     if (st.size > maxBytes) throw new Error(`File is larger than the upload limit: ${abs}`);
     const buf = Buffer.alloc(st.size);
     let off = 0;
@@ -224,11 +284,13 @@ export function packFolder(root: string, opts: PackOptions): PackResult {
   const skippedSecretFiles: string[] = [];
   let totalBytes = 0;
   for (const rel of files) {
-    if (isSecretName(rel)) { skippedSecretFiles.push(rel); continue; }
+    if (isSecretName(rel) || inCredentialDir(rel)) { skippedSecretFiles.push(rel); continue; }
     if (entries.length >= maxFiles) throw new Error(`The folder has more than ${maxFiles} files. Scan a smaller folder.`);
     const abs = join(realRoot, rel);
-    let size: number;
-    try { size = lstatSync(abs).size; } catch { continue; }
+    let st: ReturnType<typeof lstatSync>;
+    try { st = lstatSync(abs); } catch { continue; }
+    if (!st.isFile()) continue;
+    const size = st.size;
     if (totalBytes + size > opts.maxBytes) {
       throw new Error(
         `The folder holds more than ${Math.round(opts.maxBytes / 1048576)} MB of source files. ` +
@@ -236,8 +298,8 @@ export function packFolder(root: string, opts: PackOptions): PackResult {
       );
     }
     let data: Buffer;
-    try { data = readRegularFile(abs, opts.maxBytes); } catch { continue; }
-    if (hasSecretContent(data)) { skippedSecretFiles.push(rel); continue; }
+    try { data = readRegularFile(abs, opts.maxBytes, { dev: st.dev, ino: st.ino }); } catch { continue; }
+    if (hasSecretContent(data, rel)) { skippedSecretFiles.push(rel); continue; }
     totalBytes += data.length;
     entries.push([rel, data]);
   }
