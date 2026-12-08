@@ -136,7 +136,9 @@ DerScanner are hidden unless you ask for them.
 | `DERSCANNER_MAX_UPLOAD_MB` | `200` | Largest folder size the server will pack and upload. |
 
 DerScanner needs the scan languages with every scan. The server picks them from file extensions and
-keeps those your account is licensed for; pass `languages` (for example `["JAVA","KOTLIN"]`) to choose
+keeps those your DerScanner server offers and your account is licensed for; TypeScript files are
+scanned with the JavaScript analyzer. Languages that are not available are listed in the tool result
+instead of being skipped silently. Pass `languages` (for example `["JAVA","JAVASCRIPT"]`) to choose
 them yourself.
 
 ## CI and GitHub
