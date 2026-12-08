@@ -54,11 +54,26 @@ export function detectLanguages(files: string[]): string[] {
 
 export interface ServerLanguage { id: string; hasRole: boolean; hasLicense: boolean }
 
+// DerScanner 13.x has no separate TypeScript target: its JavaScript analyzer scans .ts files
+// (checked on cloud.derscanner.com 08.12.2026). Kotlin, Scala and VB.NET have no fallback there:
+// the Java and VB analyzers of 13.x found nothing in .kt and .vb files, so they are reported as
+// not available instead of giving a false "clean" result.
+const FALLBACK: Record<string, string[]> = {
+  TYPESCRIPT: ["JAVASCRIPT"],
+};
+
 /** Splits wanted languages into those the server allows and those it does not. */
 export function filterAllowed(wanted: string[], server: ServerLanguage[]): { allowed: string[]; refused: string[] } {
   const ok = new Set(server.filter((l) => l.hasRole && l.hasLicense).map((l) => l.id.toUpperCase()));
   const allowed: string[] = [];
   const refused: string[] = [];
-  for (const w of wanted) (ok.has(w.toUpperCase()) ? allowed : refused).push(w.toUpperCase());
+  const add = (l: string) => { if (!allowed.includes(l)) allowed.push(l); };
+  for (const raw of wanted) {
+    const w = raw.toUpperCase();
+    if (ok.has(w)) { add(w); continue; }
+    const alt = (FALLBACK[w] ?? []).filter((a) => ok.has(a));
+    if (alt.length) alt.forEach(add);
+    else refused.push(w);
+  }
   return { allowed, refused };
 }

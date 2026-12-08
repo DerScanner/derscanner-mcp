@@ -93,8 +93,21 @@ export function flattenFindings(vulns: Vulnerability[], withText: boolean): Find
   return out;
 }
 
+/** DerScanner returns scan errors as {en:{title,description}, ru:{...}}; keep the English text. */
+export function errorText(e: unknown): string | undefined {
+  if (!e) return undefined;
+  if (typeof e === "string") return e;
+  const o = e as Record<string, { title?: string; description?: string } | undefined>;
+  const loc = o.en ?? Object.values(o).find((v) => v && typeof v === "object");
+  if (loc) {
+    const text = [loc.title, stripHtml(loc.description)].filter(Boolean).join(": ");
+    return text || undefined;
+  }
+  return JSON.stringify(e);
+}
+
 export function toSummary(s: ScanCompact): Summary {
-  const err = s.error ? (typeof s.error === "string" ? s.error : JSON.stringify(s.error)) : undefined;
+  const err = s.status === "COMPLETE" ? undefined : errorText(s.error);
   return {
     scan_id: s.uuid,
     status: s.status,
@@ -161,7 +174,7 @@ export class ScanService {
     return {
       project_id: res.projUuid,
       scan_id: res.scanUuid,
-      project_name: projectName,
+      ...(args.projectId ? {} : { project_name: projectName }),
       languages,
       files_uploaded: src.fileCount,
       skipped_secret_files: src.skipped,
@@ -228,18 +241,30 @@ export class ScanService {
   }
 
   async compare(scanId: string, previousScanId: string) {
-    const [counts, detail] = await Promise.all([
+    const [counts, detail, prevVulns, newVulns] = await Promise.all([
       this.client.comparison(scanId, previousScanId),
       this.client.comparisonDetailed(scanId, previousScanId),
+      this.client.vulnerabilities(previousScanId),
+      this.client.vulnerabilities(scanId),
     ]);
+    const known = new Map<string, Finding>();
+    for (const f of [...flattenFindings(prevVulns, false), ...flattenFindings(newVulns, false)]) known.set(f.issue_id, f);
     const row = (t: string) => {
       const r = counts.find((c) => c.type === t);
       return r ? { critical: r.cr, medium: r.med, low: r.low, info: r.info } : { critical: 0, medium: 0, low: 0, info: 0 };
     };
-    const list = async (uuids: string[] | undefined) =>
-      (await this.client.issueSources((uuids ?? []).slice(0, 100))).map((s) => ({
-        issue_id: s.uuid, severity: severityName(s.severity), ...parseLocation(s.name),
-      }));
+    const order = (a: { severity: SeverityName }, b: { severity: SeverityName }) => SEVERITY_NAMES.indexOf(b.severity) - SEVERITY_NAMES.indexOf(a.severity);
+    const list = async (uuids: string[] | undefined) => {
+      const ids = (uuids ?? []).slice(0, 100);
+      const missing = ids.filter((id) => !known.has(id));
+      const extra = new Map((await this.client.issueSources(missing)).map((s) => [s.uuid, s]));
+      return ids.map((id) => {
+        const k = known.get(id);
+        if (k) return { issue_id: id, severity: k.severity, rule: k.rule, file: k.file, line: k.line };
+        const s = extra.get(id);
+        return s ? { issue_id: id, severity: severityName(s.severity), ...parseLocation(s.name) } : { issue_id: id, severity: "info" as SeverityName, file: "" };
+      }).sort(order);
+    };
     const [fixed, added] = await Promise.all([list(detail.fixedIssues), list(detail.newIssues)]);
     return {
       scan_id: scanId,

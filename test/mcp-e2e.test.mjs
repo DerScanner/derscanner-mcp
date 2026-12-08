@@ -80,7 +80,7 @@ test("scan -> findings -> summary -> rescan with comparison", async () => {
   assert.equal(fake.state.uploads[1].uuid, first.project_id);
   assert.equal(fake.state.uploads[1].langs, "PYTHON");
   assert.equal(r.data.comparison.fixed.total, 2);
-  assert.deepEqual(r.data.comparison.fixed.items[0], { issue_id: "i-sql", severity: "critical", file: "app.py", line: 18 });
+  assert.deepEqual(r.data.comparison.fixed.items[0], { issue_id: "i-sql", severity: "critical", rule: "SQL injection", file: "app.py", line: 18 });
   assert.equal(r.data.comparison.new.total, 1);
   assert.equal(r.data.comparison.remaining.total, 1);
 });
