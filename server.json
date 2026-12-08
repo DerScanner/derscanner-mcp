@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.derscanner/derscanner-mcp",
+  "title": "DerScanner",
+  "description": "Scan code for security vulnerabilities with DerScanner, fix the findings, and rescan to verify.",
+  "version": "0.1.0",
+  "websiteUrl": "https://derscanner.com/agents",
+  "repository": { "url": "https://github.com/derscanner/derscanner-mcp", "source": "github" },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "derscanner-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "DERSCANNER_API_KEY", "description": "DerScanner API token (Account > Access Data > Token & Password).", "isRequired": true, "isSecret": true },
+        { "name": "DERSCANNER_URL", "description": "DerScanner address; set it for an on-premise installation.", "isRequired": false, "default": "https://cloud.derscanner.com" }
+      ]
+    }
+  ]
+}

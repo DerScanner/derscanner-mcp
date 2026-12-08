@@ -2,7 +2,7 @@
   "name": "derscanner-mcp",
   "version": "0.1.0",
   "description": "MCP server for DerScanner: let your AI coding agent run security scans (SAST, SCA) and fix what it finds.",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "type": "module",
   "bin": {
     "derscanner-mcp": "dist/cli.js"
@@ -39,5 +39,11 @@
     "@types/node": "22.20.7",
     "typescript": "7.0.2"
   },
-  "main": "dist/index.js"
+  "main": "dist/index.js",
+  "mcpName": "io.github.derscanner/derscanner-mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/derscanner/derscanner-mcp.git"
+  },
+  "homepage": "https://derscanner.com/agents"
 }

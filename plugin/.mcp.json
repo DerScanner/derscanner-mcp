@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "derscanner": {
+      "command": "npx",
+      "args": ["-y", "derscanner-mcp@0.1.0"],
+      "env": {
+        "DERSCANNER_API_KEY": "${user_config.api_key}",
+        "DERSCANNER_URL": "${user_config.url}"
+      }
+    }
+  }
+}

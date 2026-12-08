@@ -1,0 +1,170 @@
+# DerScanner MCP server
+
+Let your AI coding agent check its own code for security vulnerabilities.
+`derscanner-mcp` connects Claude Code, Cursor, Codex, GitHub Copilot and any other
+[MCP](https://modelcontextprotocol.io) client to [DerScanner](https://derscanner.com), so the agent
+can scan a project, read each finding with the file, line and fix advice, fix the code and scan
+again to prove the fix.
+
+```
+You:    scan this with DerScanner and fix what it finds
+Agent:  derscanner_scan  -> 3 findings: 1 critical (SQL injection, app.py:18), 1 medium, 1 low
+        ...edits app.py...
+        derscanner_rescan -> fixed 3, new 0, remaining 0
+```
+
+The server is a thin client of the DerScanner API. The analysis runs on your DerScanner server:
+DerScanner cloud (`cloud.derscanner.com`) or your own on-premise installation.
+
+## What you need
+
+- Node.js 20 or newer (`npx` is used to start the server).
+- A DerScanner account and an API token: in DerScanner open **Account > Access Data > Token & Password**.
+  No account yet? Request a free pilot at [derscanner.com/agents](https://derscanner.com/agents).
+
+## Install
+
+Replace `YOUR_KEY` with your API token. For an on-premise DerScanner also set
+`DERSCANNER_URL=https://your-derscanner.example.com`.
+
+### Claude Code
+
+```bash
+claude mcp add --transport stdio --env DERSCANNER_API_KEY=YOUR_KEY derscanner -- npx -y derscanner-mcp@0.1.0
+```
+
+Or install the plugin, which adds the `/derscanner:derscanner-scan` command and a scan-fix-verify skill
+and asks for the key once (it is stored in your system keychain):
+
+```bash
+claude plugin marketplace add derscanner/derscanner-mcp
+claude plugin install derscanner@derscanner
+```
+
+### Cursor
+
+Add to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+
+```json
+{
+  "mcpServers": {
+    "derscanner": {
+      "command": "npx",
+      "args": ["-y", "derscanner-mcp@0.1.0"],
+      "env": { "DERSCANNER_API_KEY": "YOUR_KEY" }
+    }
+  }
+}
+```
+
+### OpenAI Codex
+
+```bash
+codex mcp add derscanner --env DERSCANNER_API_KEY=YOUR_KEY -- npx -y derscanner-mcp@0.1.0
+```
+
+or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.derscanner]
+command = "npx"
+args = ["-y", "derscanner-mcp@0.1.0"]
+env = { DERSCANNER_API_KEY = "YOUR_KEY" }
+startup_timeout_sec = 60
+```
+
+### GitHub Copilot in VS Code
+
+Add to `.vscode/mcp.json`; VS Code asks for the key and keeps it out of the file:
+
+```json
+{
+  "inputs": [
+    { "type": "promptString", "id": "derscanner-key", "description": "DerScanner API key", "password": true }
+  ],
+  "servers": {
+    "derscanner": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "derscanner-mcp@0.1.0"],
+      "env": { "DERSCANNER_API_KEY": "${input:derscanner-key}" }
+    }
+  }
+}
+```
+
+### Any other MCP client
+
+Run `npx -y derscanner-mcp@0.1.0` as a stdio server with `DERSCANNER_API_KEY` in its environment.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `derscanner_scan` | Packs a folder (or takes a zip/jar/apk archive), uploads it to DerScanner, starts static analysis and waits for the result. Returns the scan and project ids and the counts by severity. |
+| `derscanner_scan_status` | Status of a scan (queued, running, complete, error) with counts; can wait until it finishes. |
+| `derscanner_findings` | Findings of a scan, most severe first: severity, rule, CWE, file, line, description and recommendation. Filters by severity and path; pages with `offset`. |
+| `derscanner_summary` | Security score, counts by severity, number of affected files and the top rules. |
+| `derscanner_rescan` | Scans the same folder again into the same project and compares with the previous scan: fixed, new and remaining findings. |
+
+Severity levels are `critical`, `medium`, `low` and `info`. Findings marked as false positives in
+DerScanner are hidden unless you ask for them.
+
+## What is sent where
+
+- When the agent calls `derscanner_scan` or `derscanner_rescan`, the server packs the folder into a
+  zip archive and uploads it to the DerScanner address in `DERSCANNER_URL`
+  (`https://cloud.derscanner.com` by default). Nothing else is uploaded and no other host is contacted.
+- In a git repository only files that git tracks or would track are packed, so `.gitignore` is
+  respected. Outside git, dependency and build folders (`node_modules`, `.venv`, `target`, `dist`
+  and similar) are skipped.
+- `.env` files, private keys (`*.pem`, `*.key`, `id_rsa*`) and `.npmrc`/`.pypirc`/`.netrc` are never
+  uploaded; the tool result lists any file it skipped for this reason.
+- The API key is read from the environment only. It is not written to tool results, logs or error
+  messages.
+- Scans and their results are stored in your DerScanner account like any other scan and are visible
+  in the DerScanner web interface.
+
+## Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DERSCANNER_API_KEY` | (required) | DerScanner API token. |
+| `DERSCANNER_URL` | `https://cloud.derscanner.com` | DerScanner address. `https://` is required except for `localhost`. |
+| `DERSCANNER_WAIT_MINUTES` | `20` | How long a tool waits for a scan before returning "still running". |
+| `DERSCANNER_POLL_SECONDS` | `10` | How often the scan status is checked while waiting. |
+| `DERSCANNER_MAX_UPLOAD_MB` | `200` | Largest folder size the server will pack and upload. |
+
+DerScanner needs the scan languages with every scan. The server picks them from file extensions and
+keeps those your account is licensed for; pass `languages` (for example `["JAVA","KOTLIN"]`) to choose
+them yourself.
+
+## CI and GitHub
+
+The same package has a one-shot mode for pipelines. It writes SARIF 2.1.0 and exits with 1 when
+findings at the chosen severity or above remain:
+
+```bash
+DERSCANNER_API_KEY=... npx -y derscanner-mcp@0.1.0 ci --path . --sarif derscanner.sarif --fail-on critical
+```
+
+Exit codes: `0` passed, `1` findings at `--fail-on` or above, `2` scan or configuration error.
+For GitHub Actions use [derscanner/derscanner-scan-action](https://github.com/derscanner/derscanner-scan-action),
+which also uploads the results to the repository's Security tab.
+
+## Try it
+
+`examples/vulnerable-app` is a tiny Python service with deliberate flaws (SQL injection, OS command
+injection, a hardcoded password, a weak hash). Open this repository in your agent and ask:
+"Scan examples/vulnerable-app with DerScanner and fix the findings."
+
+## Development
+
+```bash
+npm install
+npm test        # builds, then runs unit tests and an end-to-end MCP test against a fake DerScanner API
+```
+
+## License
+
+MIT. DerScanner itself is a commercial product; see [derscanner.com](https://derscanner.com).

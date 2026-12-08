@@ -1,0 +1,13 @@
+{
+  "name": "derscanner",
+  "owner": { "name": "DerScanner", "url": "https://derscanner.com" },
+  "description": "DerScanner security scanning for Claude Code.",
+  "plugins": [
+    {
+      "name": "derscanner",
+      "source": "./plugin",
+      "description": "Scan code for security vulnerabilities with DerScanner, fix the findings, and rescan to prove the fix.",
+      "category": "security"
+    }
+  ]
+}

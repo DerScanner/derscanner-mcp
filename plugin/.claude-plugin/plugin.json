@@ -1,0 +1,35 @@
+{
+  "name": "derscanner",
+  "displayName": "DerScanner",
+  "version": "0.1.0",
+  "description": "Scan your code for security vulnerabilities with DerScanner, fix the findings, and scan again to prove the fix.",
+  "author": {
+    "name": "DerScanner",
+    "url": "https://derscanner.com"
+  },
+  "homepage": "https://derscanner.com/agents",
+  "repository": "https://github.com/derscanner/derscanner-mcp",
+  "documentationUrl": "https://docs.derscanner.com",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "sast",
+    "appsec",
+    "vulnerabilities",
+    "code-scanning"
+  ],
+  "userConfig": {
+    "api_key": {
+      "type": "string",
+      "title": "DerScanner API key",
+      "description": "API token from DerScanner: Account > Access Data > Token & Password.",
+      "sensitive": true
+    },
+    "url": {
+      "type": "string",
+      "title": "DerScanner URL",
+      "description": "Leave https://cloud.derscanner.com for the cloud, or set your on-premise DerScanner address.",
+      "default": "https://cloud.derscanner.com"
+    }
+  }
+}
