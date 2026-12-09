@@ -8,7 +8,7 @@
     "url": "https://derscanner.com"
   },
   "homepage": "https://derscanner.com/agents",
-  "repository": "https://github.com/derscanner/derscanner-mcp",
+  "repository": "https://github.com/DerScanner/derscanner-mcp",
   "documentationUrl": "https://docs.derscanner.com",
   "license": "MIT",
   "keywords": [

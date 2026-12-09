@@ -42,10 +42,10 @@
     "typescript": "7.0.2"
   },
   "main": "dist/index.js",
-  "mcpName": "io.github.derscanner/derscanner-mcp",
+  "mcpName": "io.github.DerScanner/derscanner-mcp",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/derscanner/derscanner-mcp.git"
+    "url": "git+https://github.com/DerScanner/derscanner-mcp.git"
   },
   "homepage": "https://derscanner.com/agents"
 }

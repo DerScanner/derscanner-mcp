@@ -1,11 +1,11 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.derscanner/derscanner-mcp",
+  "name": "io.github.DerScanner/derscanner-mcp",
   "title": "DerScanner",
   "description": "Scan code for security vulnerabilities with DerScanner, fix the findings, and rescan to verify.",
   "version": "0.1.0",
   "websiteUrl": "https://derscanner.com/agents",
-  "repository": { "url": "https://github.com/derscanner/derscanner-mcp", "source": "github" },
+  "repository": { "url": "https://github.com/DerScanner/derscanner-mcp", "source": "github" },
   "packages": [
     {
       "registryType": "npm",

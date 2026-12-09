@@ -37,7 +37,7 @@ Or install the plugin, which adds the `/derscanner:derscanner-scan` command and 
 and asks for the key once (it is stored in your system keychain):
 
 ```bash
-claude plugin marketplace add derscanner/derscanner-mcp
+claude plugin marketplace add DerScanner/derscanner-mcp
 claude plugin install derscanner@derscanner
 ```
 
@@ -164,7 +164,7 @@ DERSCANNER_API_KEY=... npx -y derscanner-mcp@0.1.0 ci --path . --sarif derscanne
 ```
 
 Exit codes: `0` passed, `1` findings at `--fail-on` or above, `2` scan or configuration error.
-For GitHub Actions use [derscanner/derscanner-scan-action](https://github.com/derscanner/derscanner-scan-action),
+For GitHub Actions use [DerScanner/derscanner-scan-action](https://github.com/DerScanner/derscanner-scan-action),
 which also uploads the results to the repository's Security tab.
 
 ## Try it
