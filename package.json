@@ -47,5 +47,5 @@
     "type": "git",
     "url": "git+https://github.com/DerScanner/derscanner-mcp.git"
   },
-  "homepage": "https://derscanner.com/agents"
+  "homepage": "https://derscanner.com/agents?utm_source=npm&utm_medium=agents"
 }

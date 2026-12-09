@@ -4,7 +4,7 @@
   "title": "DerScanner",
   "description": "Scan code for security vulnerabilities with DerScanner, fix the findings, and rescan to verify.",
   "version": "0.1.1",
-  "websiteUrl": "https://derscanner.com/agents",
+  "websiteUrl": "https://derscanner.com/agents?utm_source=mcp-registry&utm_medium=agents",
   "repository": { "url": "https://github.com/DerScanner/derscanner-mcp", "source": "github" },
   "packages": [
     {

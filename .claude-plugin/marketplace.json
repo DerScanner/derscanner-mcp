@@ -1,6 +1,6 @@
 {
   "name": "derscanner",
-  "owner": { "name": "DerScanner", "url": "https://derscanner.com" },
+  "owner": { "name": "DerScanner", "url": "https://derscanner.com/?utm_source=claude-marketplace&utm_medium=agents" },
   "description": "DerScanner security scanning for Claude Code.",
   "plugins": [
     {

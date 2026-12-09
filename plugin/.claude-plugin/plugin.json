@@ -5,11 +5,11 @@
   "description": "Scan your code for security vulnerabilities with DerScanner, fix the findings, and scan again to prove the fix.",
   "author": {
     "name": "DerScanner",
-    "url": "https://derscanner.com"
+    "url": "https://derscanner.com/?utm_source=claude-marketplace&utm_medium=agents"
   },
-  "homepage": "https://derscanner.com/agents",
+  "homepage": "https://derscanner.com/agents?utm_source=claude-marketplace&utm_medium=agents",
   "repository": "https://github.com/DerScanner/derscanner-mcp",
-  "documentationUrl": "https://docs.derscanner.com",
+  "documentationUrl": "https://docs.derscanner.com/?utm_source=claude-marketplace&utm_medium=agents",
   "license": "MIT",
   "keywords": [
     "security",

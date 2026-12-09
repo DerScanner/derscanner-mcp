@@ -2,7 +2,7 @@
 
 Let your AI coding agent check its own code for security vulnerabilities.
 `derscanner-mcp` connects Claude Code, Cursor, Codex, GitHub Copilot and any other
-[MCP](https://modelcontextprotocol.io) client to [DerScanner](https://derscanner.com), so the agent
+[MCP](https://modelcontextprotocol.io) client to [DerScanner](https://derscanner.com/?utm_source=github&utm_medium=agents), so the agent
 can scan a project, read each finding with the file, line and fix advice, fix the code and scan
 again to prove the fix.
 
@@ -20,7 +20,7 @@ DerScanner cloud (`cloud.derscanner.com`) or your own on-premise installation.
 
 - Node.js 20 or newer (`npx` is used to start the server).
 - A DerScanner account and an API token: in DerScanner open **Account > Access Data > Token & Password**.
-  No account yet? Request a free pilot at [derscanner.com/agents](https://derscanner.com/agents).
+  No account yet? Request a free pilot at [derscanner.com/agents](https://derscanner.com/agents?utm_source=github&utm_medium=agents).
 
 ## Install
 
@@ -205,4 +205,4 @@ npm test        # builds, then runs unit tests and an end-to-end MCP test agains
 
 ## License
 
-MIT. DerScanner itself is a commercial product; see [derscanner.com](https://derscanner.com).
+MIT. DerScanner itself is a commercial product; see [derscanner.com](https://derscanner.com/?utm_source=github&utm_medium=agents).
