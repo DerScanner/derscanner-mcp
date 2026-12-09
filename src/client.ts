@@ -135,8 +135,21 @@ export class DerScannerClient {
     try {
       return JSON.parse(text) as T;
     } catch {
-      return text as unknown as T;
+      throw this.notApi("the answer is not JSON (a web page or another service)");
     }
+  }
+
+  /** The address answers, but not as the DerScanner API (wrong path, proxy page, another app). */
+  private notApi(why: string): ApiError {
+    return new ApiError(0, "NOT_API",
+      `${this.cfg.baseUrl} is not a DerScanner API: ${why}. Set DERSCANNER_URL to the DerScanner address ` +
+      `only (for example https://derscanner.example.corp), without /app/api/v1 or any other path.`);
+  }
+
+  /** Checks the answer has the shape DerScanner returns, so a wrong server never looks like an empty result. */
+  private shaped<T>(value: unknown, ok: (v: any) => boolean, what: string): T {
+    if (!ok(value)) throw this.notApi(`the answer to ${what} has an unexpected format`);
+    return value as T;
   }
 
   private async readCapped(res: Response): Promise<string> {
@@ -180,16 +193,18 @@ export class DerScannerClient {
     return new ApiError(status, code, redact(msg, this.cfg.token));
   }
 
-  languages(): Promise<Array<{ id: string; name: string; hasRole: boolean; hasLicense: boolean }>> {
-    return this.request("GET", "/languages/filtered");
+  async languages(): Promise<Array<{ id: string; name: string; hasRole: boolean; hasLicense: boolean }>> {
+    return this.shaped(await this.request("GET", "/languages/filtered"),
+      (v) => Array.isArray(v) && v.every((x) => x && typeof x.id === "string"), "the language list");
   }
 
-  findProjectsByName(name: string): Promise<Array<{ uuid: string; name: string }>> {
+  async findProjectsByName(name: string): Promise<Array<{ uuid: string; name: string }>> {
     const q = new URLSearchParams({ search: name, limit: "50", offset: "0" });
-    return this.request("GET", `/projects/brief?${q}`);
+    return this.shaped(await this.request("GET", `/projects/brief?${q}`),
+      (v) => Array.isArray(v) && v.every((x) => x && typeof x.uuid === "string"), "the project search");
   }
 
-  startScan(args: {
+  async startScan(args: {
     zip: Buffer;
     fileName: string;
     projectUuid?: string;
@@ -203,11 +218,13 @@ export class DerScannerClient {
     form.append("languages", args.languages.join(","));
     form.append("fileSelector", "**/*");
     form.append("saveFile", "true");
-    return this.request("POST", "/scan/start", form);
+    return this.shaped(await this.request("POST", "/scan/start", form),
+      (v) => v && typeof v.scanUuid === "string" && typeof v.projUuid === "string", "the scan start");
   }
 
-  scan(scanUuid: string): Promise<ScanCompact> {
-    return this.request("GET", `/scans/${encodeURIComponent(scanUuid)}/compact`);
+  async scan(scanUuid: string): Promise<ScanCompact> {
+    return this.shaped(await this.request("GET", `/scans/${encodeURIComponent(scanUuid)}/compact`),
+      (v) => v && typeof v.status === "string" && typeof v.uuid === "string", "the scan status");
   }
 
   private vulnCache = new Map<string, Vulnerability[]>();
@@ -216,7 +233,8 @@ export class DerScannerClient {
   async vulnerabilities(scanUuid: string, final = false): Promise<Vulnerability[]> {
     const hit = this.vulnCache.get(scanUuid);
     if (hit) return hit;
-    const v = await this.request<Vulnerability[]>("GET", `/scans/${encodeURIComponent(scanUuid)}/vulnerabilities?lang=en&cq=false`);
+    const v = this.shaped<Vulnerability[]>(await this.request("GET", `/scans/${encodeURIComponent(scanUuid)}/vulnerabilities?lang=en&cq=false`),
+      (x) => Array.isArray(x) && x.every((r) => r && Array.isArray(r.sources)), "the findings");
     if (final) {
       this.vulnCache.set(scanUuid, v);
       if (this.vulnCache.size > 5) this.vulnCache.delete(this.vulnCache.keys().next().value as string);

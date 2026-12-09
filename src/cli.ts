@@ -25,11 +25,15 @@ async function main(): Promise<number | undefined> {
   if (argv.includes("--help") || argv.includes("-h")) { process.stdout.write(`${USAGE}\n`); return 0; }
   const ci = argv[0] === "ci";
   let cfg: Config;
+  let configError: string | undefined;
   try {
     cfg = loadConfig();
   } catch (e) {
-    process.stderr.write(`derscanner-mcp: ${(e as Error).message}\n`);
-    return ci ? 2 : 1;
+    configError = (e as Error).message;
+    process.stderr.write(`derscanner-mcp: ${configError}\n`);
+    if (ci) return 2;
+    // Keep serving MCP so every tool can return the configuration error to the agent.
+    cfg = loadConfig({ DERSCANNER_API_KEY: "unset", DERSCANNER_URL: "http://localhost" });
   }
   const service = new ScanService(new DerScannerClient(cfg), cfg);
   if (ci) {
@@ -40,7 +44,7 @@ async function main(): Promise<number | undefined> {
       return 2;
     }
   }
-  const server = buildServer(cfg, service);
+  const server = buildServer(cfg, service, configError);
   await server.connect(new StdioServerTransport());
   process.stderr.write(`derscanner-mcp ${VERSION} ready (${new URL(cfg.baseUrl).host})\n`);
   return undefined;

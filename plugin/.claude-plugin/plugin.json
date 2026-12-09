@@ -1,7 +1,7 @@
 {
   "name": "derscanner",
   "displayName": "DerScanner",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Scan your code for security vulnerabilities with DerScanner, fix the findings, and scan again to prove the fix.",
   "author": {
     "name": "DerScanner",

@@ -107,9 +107,16 @@ test("bad token: error is readable and the token never leaks", async () => {
   assert.ok(!stderr.includes("wrong-secret-xyz") && !stderr.includes(TOKEN));
 });
 
-test("missing key: server exits with a helpful message", async () => {
-  const { spawnSync } = await import("node:child_process");
-  const r = spawnSync(process.execPath, [join(root, "dist", "cli.js")], { env: { PATH: process.env.PATH }, encoding: "utf8" });
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /DERSCANNER_API_KEY is not set/);
+test("config error (missing key, http URL) is returned by every tool, not only logged", async () => {
+  for (const env of [{}, { DERSCANNER_API_KEY: "k", DERSCANNER_URL: "http://example.com" }]) {
+    const c = await connect(env);
+    const { tools } = await c.listTools();
+    assert.equal(tools.length, 5);
+    for (const name of ["derscanner_scan_status", "derscanner_summary"]) {
+      const r = await c.callTool({ name, arguments: { scan_id: "s" } });
+      assert.equal(r.isError, true);
+      assert.match(r.content[0].text, /DERSCANNER_API_KEY is not set|must use https/);
+    }
+    await c.close();
+  }
 });

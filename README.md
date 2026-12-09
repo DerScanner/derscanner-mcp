@@ -30,7 +30,7 @@ Replace `YOUR_KEY` with your API token. For an on-premise DerScanner also set
 ### Claude Code
 
 ```bash
-claude mcp add --transport stdio --env DERSCANNER_API_KEY=YOUR_KEY derscanner -- npx -y derscanner-mcp@0.1.1
+claude mcp add --transport stdio --env DERSCANNER_API_KEY=YOUR_KEY derscanner -- npx -y derscanner-mcp@0.1.2
 ```
 
 Or install the plugin, which adds the `/derscanner:derscanner-scan` command and a scan-fix-verify skill
@@ -50,7 +50,7 @@ Add to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
   "mcpServers": {
     "derscanner": {
       "command": "npx",
-      "args": ["-y", "derscanner-mcp@0.1.1"],
+      "args": ["-y", "derscanner-mcp@0.1.2"],
       "env": { "DERSCANNER_API_KEY": "YOUR_KEY" }
     }
   }
@@ -60,7 +60,7 @@ Add to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
 ### OpenAI Codex
 
 ```bash
-codex mcp add derscanner --env DERSCANNER_API_KEY=YOUR_KEY -- npx -y derscanner-mcp@0.1.1
+codex mcp add derscanner --env DERSCANNER_API_KEY=YOUR_KEY -- npx -y derscanner-mcp@0.1.2
 ```
 
 or in `~/.codex/config.toml`:
@@ -68,7 +68,7 @@ or in `~/.codex/config.toml`:
 ```toml
 [mcp_servers.derscanner]
 command = "npx"
-args = ["-y", "derscanner-mcp@0.1.1"]
+args = ["-y", "derscanner-mcp@0.1.2"]
 env = { DERSCANNER_API_KEY = "YOUR_KEY" }
 startup_timeout_sec = 60
 ```
@@ -86,7 +86,7 @@ Add to `.vscode/mcp.json`; VS Code asks for the key and keeps it out of the file
     "derscanner": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "derscanner-mcp@0.1.1"],
+      "args": ["-y", "derscanner-mcp@0.1.2"],
       "env": { "DERSCANNER_API_KEY": "${input:derscanner-key}" }
     }
   }
@@ -95,7 +95,7 @@ Add to `.vscode/mcp.json`; VS Code asks for the key and keeps it out of the file
 
 ### Any other MCP client
 
-Run `npx -y derscanner-mcp@0.1.1` as a stdio server with `DERSCANNER_API_KEY` in its environment.
+Run `npx -y derscanner-mcp@0.1.2` as a stdio server with `DERSCANNER_API_KEY` in its environment.
 
 ## Tools
 
@@ -183,7 +183,7 @@ The same package has a one-shot mode for pipelines. It writes SARIF 2.1.0 and ex
 findings at the chosen severity or above remain:
 
 ```bash
-DERSCANNER_API_KEY=... npx -y derscanner-mcp@0.1.1 ci --path . --sarif derscanner.sarif --fail-on critical
+DERSCANNER_API_KEY=... npx -y derscanner-mcp@0.1.2 ci --path . --sarif derscanner.sarif --fail-on critical
 ```
 
 Exit codes: `0` passed, `1` findings at `--fail-on` or above, `2` scan or configuration error.

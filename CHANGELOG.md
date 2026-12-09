@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2
+
+- Fix (DEF-MCP-01): when `DERSCANNER_URL` points at a host that answers but is not the DerScanner API
+  (wrong path, a web page, another service), every tool now returns "not a DerScanner API" instead of
+  an empty result or a type error.
+- Configuration errors (missing key, `http://` URL for a non-local host) are returned by every tool to
+  the agent, not only written to the server log.
+- derscanner.com links carry source tags (`utm_medium=agents`).
+
 ## 0.1.1
 
 - On-premise: when the server's certificate is not trusted, the error says to set

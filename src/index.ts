@@ -6,7 +6,7 @@ import { Config, redact } from "./config.js";
 import { ProgressFn, ScanService } from "./service.js";
 import { defaultRoots, rootsFromUris } from "./paths.js";
 
-export const VERSION = "0.1.1";
+export const VERSION = "0.1.2";
 
 type Extra = { _meta?: { progressToken?: string | number }; sendNotification: (n: any) => Promise<void> };
 
@@ -23,7 +23,7 @@ function progressFor(extra: Extra): ProgressFn | undefined {
   };
 }
 
-export function buildServer(cfg: Config, service: ScanService): McpServer {
+export function buildServer(cfg: Config, service: ScanService, configError?: string): McpServer {
   const server = new McpServer({ name: "derscanner", version: VERSION });
 
   const ok = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] });
@@ -31,7 +31,9 @@ export function buildServer(cfg: Config, service: ScanService): McpServer {
     isError: true,
     content: [{ type: "text" as const, text: redact(e instanceof Error ? e.message : String(e), cfg.token) }],
   });
+  // A configuration error is returned by every tool, so the user sees it in the agent, not only in a log.
   const guard = <A, X>(fn: (a: A, x: X) => Promise<unknown>) => async (a: A, x: X) => {
+    if (configError) return fail(new Error(`derscanner-mcp is not configured: ${configError}`));
     try { return ok(await fn(a, x)); } catch (e) { return fail(e); }
   };
 
