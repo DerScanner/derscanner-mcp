@@ -3,7 +3,7 @@
   "name": "io.github.DerScanner/derscanner-mcp",
   "title": "DerScanner",
   "description": "Scan code for security vulnerabilities with DerScanner, fix the findings, and rescan to verify.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "websiteUrl": "https://derscanner.com/agents",
   "repository": { "url": "https://github.com/DerScanner/derscanner-mcp", "source": "github" },
   "packages": [
@@ -11,7 +11,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "derscanner-mcp",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "runtimeHint": "npx",
       "transport": { "type": "stdio" },
       "environmentVariables": [

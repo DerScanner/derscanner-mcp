@@ -6,7 +6,7 @@ import { Config, redact } from "./config.js";
 import { ProgressFn, ScanService } from "./service.js";
 import { defaultRoots, rootsFromUris } from "./paths.js";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 
 type Extra = { _meta?: { progressToken?: string | number }; sendNotification: (n: any) => Promise<void> };
 

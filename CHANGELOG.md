@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.1
+
+- On-premise: when the server's certificate is not trusted, the error says to set
+  `NODE_EXTRA_CA_CERTS` to the CA certificate; README section for self-signed and private-CA
+  servers and for redirects.
+- Version used for acceptance testing and the first release.
+
+## 0.1.0
 
 First version.
 

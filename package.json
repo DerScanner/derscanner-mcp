@@ -1,6 +1,6 @@
 {
   "name": "derscanner-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MCP server for DerScanner: let your AI coding agent run security scans (SAST, SCA) and fix what it finds.",
   "license": "MIT",
   "type": "module",
