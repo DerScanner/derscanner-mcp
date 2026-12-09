@@ -154,6 +154,29 @@ scanned with the JavaScript analyzer. Languages that are not available are liste
 instead of being skipped silently. Pass `languages` (for example `["JAVA","JAVASCRIPT"]`) to choose
 them yourself.
 
+## On-premise DerScanner
+
+Set `DERSCANNER_URL` to your DerScanner address, for example `https://derscanner.example.corp`.
+
+If the server uses a self-signed certificate or one from your company's private certificate
+authority, give Node.js that CA certificate: save it as a PEM file and set `NODE_EXTRA_CA_CERTS` to
+its path in the MCP server's environment, next to `DERSCANNER_API_KEY`:
+
+```json
+"env": {
+  "DERSCANNER_API_KEY": "YOUR_KEY",
+  "DERSCANNER_URL": "https://derscanner.example.corp",
+  "NODE_EXTRA_CA_CERTS": "/path/to/company-ca.pem"
+}
+```
+
+Do not switch certificate checks off (`NODE_TLS_REJECT_UNAUTHORIZED=0`): the API key and your source
+code would then go to whoever answers at that address. When the certificate is not trusted, the tool
+error says so and names `NODE_EXTRA_CA_CERTS`.
+
+The server does not follow redirects. If your DerScanner address redirects (for example from `http`
+to `https`, or to another host name), set `DERSCANNER_URL` to the final address.
+
 ## CI and GitHub
 
 The same package has a one-shot mode for pipelines. It writes SARIF 2.1.0 and exits with 1 when

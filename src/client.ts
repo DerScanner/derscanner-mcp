@@ -120,7 +120,11 @@ export class DerScannerClient {
     } catch (e) {
       const err = e as Error & { cause?: Error };
       const why = err.name === "TimeoutError" ? `no answer in ${Math.round(timeout / 1000)} s` : `${err.message}${err.cause ? `: ${err.cause.message}` : ""}`;
-      throw new ApiError(0, "NETWORK", redact(`Cannot reach DerScanner at ${this.cfg.baseUrl}: ${why}`, this.cfg.token));
+      const tls = /certificate|self[- ]signed|unable to verify|CERT_|UNABLE_TO_GET_ISSUER/i.test(`${why} ${(err.cause as { code?: string } | undefined)?.code ?? ""}`);
+      const hint = tls
+        ? " If your DerScanner server uses a self-signed or private-CA certificate, set NODE_EXTRA_CA_CERTS to the path of that CA certificate (PEM) in the MCP server's environment."
+        : "";
+      throw new ApiError(0, "NETWORK", redact(`Cannot reach DerScanner at ${this.cfg.baseUrl}: ${why}.${hint}`, this.cfg.token));
     }
     if (res.status >= 300 && res.status < 400) {
       throw new ApiError(res.status, "REDIRECT", `DerScanner at ${this.cfg.baseUrl} answered with a redirect (${res.status}). Set DERSCANNER_URL to the final https address.`);
